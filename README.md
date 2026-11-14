@@ -39,7 +39,7 @@ Run the scripts in order from the project root. Each step reads what the step be
 | 04_label.R | Label wash trades with SCC counting and volume matching |
 | 05_profile.R | RQ1 and RQ3: reciprocity, trades per partner, centrality, null models |
 | 06_communities.R | RQ2: Louvain, Infomap and agreement with the labels |
-| 07_detection.R | RQ4: detection score and evaluation |
+| 07_detection.R | RQ4: detection score, cross-validated logistic model and evaluation |
 | 08_temporal.R | RQ5: monthly metrics and the July 2019 KYC comparison |
 | 09_figures.R | Figures for the reports |
 
@@ -51,7 +51,7 @@ Rscript scripts/04_label.R --exchange EtherDelta
 
 Method parameters (SCC threshold, position margin, time windows, null model settings) are in `R/config.R`.
 
-`Rscript tests/test_labels.R` checks the labelling on small hand-built trade sets.
+`Rscript tests/test_labels.R` checks the labelling on small hand-built trade sets, and `Rscript tests/test_detection.R` checks the cross-validated logistic model on synthetic data.
 
 ## Layout
 
@@ -59,7 +59,7 @@ Method parameters (SCC threshold, position margin, time windows, null model sett
 | --- | --- |
 | R | Project code, one file per stage |
 | scripts | Pipeline steps |
-| tests | Checks for the labelling method |
+| tests | Checks for the labelling and detection |
 | data/raw | Downloaded files |
 | data/processed | Cleaned trades, edge lists and labels for each exchange |
 | outputs/figures | Figures for the reports |

@@ -2,6 +2,17 @@ DETECTION_FEATURES <- c(trades_per_partner = 1, isolation = 1, coreness = 1, bet
                         reciprocity = 1, in_largest_scc = 1)
 LABEL_DERIVED_FEATURES <- c("reciprocity", "in_largest_scc")
 
+# partners is left out: log(trades_per_partner) = log(trades) - log(partners) makes the three collinear
+LOGIT_FEATURES <- c("trades_per_partner", "trades", "usd_volume", "tokens", "betweenness", "pagerank",
+                    "coreness", "community_size", "isolation", "reciprocity", "in_largest_scc")
+LOGIT_VARIANTS <- list(
+  logit_full = LOGIT_FEATURES,
+  logit_no_label_derived = setdiff(LOGIT_FEATURES, LABEL_DERIVED_FEATURES)
+)
+HEADLINE_LOGIT <- "logit_no_label_derived"
+CV_FOLDS <- 5
+CV_REPEATS <- 5
+
 account_features <- function(exchange) {
   accounts <- read_fst(accounts_path(exchange), as.data.table = TRUE)
   communities <- read_fst(isolation_path(exchange), columns = c("account", "isolation", "community_size"),
@@ -42,6 +53,66 @@ new_candidates <- function(features, scores, labels, top_k = 20) {
                                      isolation, coreness, betweenness, tokens, usd_volume)]
 }
 
+logit_matrix <- function(features, chosen) {
+  x <- as.matrix(features[, ..chosen])
+  heavy <- intersect(colnames(x), c("trades_per_partner", "trades", "partners", "usd_volume", "tokens", "coreness",
+                                    "community_size"))
+  x[, heavy] <- log1p(x[, heavy])
+  if ("betweenness" %in% chosen) x[, "betweenness"] <- log1p(x[, "betweenness"] * 1e6)
+  if ("pagerank" %in% chosen) x[, "pagerank"] <- log(x[, "pagerank"] * nrow(x))
+  x
+}
+
+fit_logit <- function(x, y) {
+  centre <- colMeans(x)
+  spread <- apply(x, 2, sd)
+  spread[spread == 0] <- 1
+  fit <- suppressWarnings(glm.fit(cbind(1, scale(x, centre, spread)), y, family = binomial()))
+  list(coef = fcoalesce(fit$coefficients, 0), centre = centre, spread = spread)
+}
+
+predict_logit <- function(model, x) {
+  plogis(drop(cbind(1, scale(x, model$centre, model$spread)) %*% model$coef))
+}
+
+stratified_folds <- function(labels, k) {
+  folds <- integer(length(labels))
+  for (class in c(TRUE, FALSE)) {
+    rows <- which(labels == class)
+    folds[rows] <- sample(rep_len(seq_len(k), length(rows)))
+  }
+  folds
+}
+
+cv_logit <- function(x, y, folds = CV_FOLDS, repeats = CV_REPEATS) {
+  vapply(seq_len(repeats), function(r) {
+    fold <- stratified_folds(y, folds)
+    scores <- numeric(length(y))
+    for (f in seq_len(folds)) {
+      test <- fold == f
+      scores[test] <- predict_logit(fit_logit(x[!test, , drop = FALSE], y[!test]), x[test, , drop = FALSE])
+    }
+    scores
+  }, numeric(length(y)))
+}
+
+evaluate_repeats <- function(scores, labels) {
+  runs <- rbindlist(lapply(seq_len(ncol(scores)), function(r) evaluate(scores[, r], labels)))
+  metrics <- c("auc", "average_precision", "precision_at_k", "recall_at_k")
+  cbind(runs[1, .(accounts, wash_accounts)], runs[, lapply(.SD, mean), .SDcols = metrics], top_k = runs$top_k[1],
+        runs[, setNames(lapply(.SD, sd), paste0(metrics, "_sd")), .SDcols = metrics], repeats = ncol(scores))
+}
+
+logit_coefficients <- function(features, chosen) {
+  x <- scale(logit_matrix(features, chosen))
+  warning <- NA_character_
+  fit <- withCallingHandlers(glm(features$wash ~ x, family = binomial()),
+                             warning = function(w) { warning <<- conditionMessage(w); invokeRestart("muffleWarning") })
+  table <- as.data.table(coef(summary(fit)), keep.rownames = "feature")
+  setnames(table, c("feature", "estimate", "std_error", "z", "p"))
+  table[, feature := sub("^x", "", feature)][, warning := warning][]
+}
+
 score_variants <- function() {
   features <- names(DETECTION_FEATURES)
   c(
@@ -51,6 +122,8 @@ score_variants <- function() {
 }
 
 detection_results <- function(exchange) {
+  set.seed(RANDOM_SEED)
+  headline <- NULL
   features <- account_features(exchange)
   populations <- list(all_accounts = features, active_accounts = features[active == TRUE])
   variants <- score_variants()
@@ -61,10 +134,37 @@ detection_results <- function(exchange) {
       cbind(population = population, score = variant, evaluate(detection_score(pool, variants[[variant]]), pool$wash))
     })
     baseline <- cbind(population = population, score = "trade_count_baseline", evaluate(pool$trades, pool$wash))
-    rbindlist(c(scored, list(baseline)))
+    logits <- lapply(names(LOGIT_VARIANTS), function(variant) {
+      scores <- cv_logit(logit_matrix(pool, LOGIT_VARIANTS[[variant]]), pool$wash)
+      if (population == "active_accounts" && variant == HEADLINE_LOGIT) headline <<- rowMeans(scores)
+      cbind(population = population, score = variant, evaluate_repeats(scores, pool$wash))
+    })
+    rbindlist(c(scored, list(baseline), logits), fill = TRUE)
+  }))
+
+  coefficients <- rbindlist(lapply(names(populations), function(population) {
+    rbindlist(lapply(names(LOGIT_VARIANTS), function(variant) {
+      cbind(population = population, model = variant,
+            logit_coefficients(populations[[population]], LOGIT_VARIANTS[[variant]]))
+    }))
   }))
 
   pool <- copy(populations$active_accounts)
-  candidates <- new_candidates(pool, detection_score(pool, LABEL_DERIVED_FEATURES), pool$wash)
-  list(evaluation = evaluation, candidates = candidates)
+  candidates <- new_candidates(pool, headline, pool$wash)
+  list(evaluation = evaluation, coefficients = coefficients, candidates = candidates)
+}
+
+cross_exchange_evaluation <- function(exchanges = EXCHANGES) {
+  pools <- setNames(lapply(exchanges, function(exchange) account_features(exchange)[active == TRUE]), exchanges)
+  rbindlist(lapply(exchanges, function(train) {
+    rbindlist(lapply(setdiff(exchanges, train), function(test) {
+      rbindlist(lapply(names(LOGIT_VARIANTS), function(variant) {
+        chosen <- LOGIT_VARIANTS[[variant]]
+        model <- fit_logit(logit_matrix(pools[[train]], chosen), pools[[train]]$wash)
+        scores <- predict_logit(model, logit_matrix(pools[[test]], chosen))
+        cbind(train = train, test = test, population = "active_accounts", score = variant,
+              evaluate(scores, pools[[test]]$wash))
+      }))
+    }))
+  }))
 }
