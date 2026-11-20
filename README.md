@@ -39,7 +39,7 @@ Run the scripts in order from the project root. Each step reads what the step be
 | 04_label.R | Label wash trades with SCC counting and volume matching |
 | 05_profile.R | RQ1 and RQ3: reciprocity, trades per partner, centrality, null models |
 | 06_communities.R | RQ2: Louvain, Infomap and agreement with the labels |
-| 07_detection.R | RQ4: detection score, cross-validated logistic model and evaluation |
+| 07_detection.R | RQ4: cross-validated logistic detection model, evaluation and Etherscan checklists |
 | 08_temporal.R | RQ5: monthly metrics and the July 2019 KYC comparison |
 | 09_figures.R | Figures for the reports |
 
@@ -51,7 +51,9 @@ Rscript scripts/04_label.R --exchange EtherDelta
 
 Method parameters (SCC threshold, position margin, time windows, null model settings) are in `R/config.R`.
 
-`Rscript tests/test_labels.R` checks the labelling on small hand-built trade sets, and `Rscript tests/test_detection.R` checks the cross-validated logistic model on synthetic data.
+`07_detection.R` also writes two Etherscan checklists per exchange to `outputs/tables`: `new_candidates` (the 20 highest-scoring unlabelled accounts and their main trading partner) and `etherscan_trade_sample` (20 random cleaned trades). Fill in their `verdict` and `notes` columns; re-running the step keeps what is already there.
+
+`Rscript tests/test_labels.R` checks the labelling on small hand-built trade sets, and `Rscript tests/test_detection.R` checks the cross-validated logistic model and the checklists on synthetic data.
 
 ## Layout
 

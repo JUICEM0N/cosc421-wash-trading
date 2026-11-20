@@ -47,10 +47,35 @@ evaluate <- function(scores, labels, top_k = sum(labels)) {
   )
 }
 
-new_candidates <- function(features, scores, labels, top_k = 20) {
-  ranked <- features[, score := scores][labels == FALSE][order(-score)]
-  ranked[seq_len(min(top_k, .N)), .(account, score, trades, partners, trades_per_partner, reciprocity,
-                                     isolation, coreness, betweenness, tokens, usd_volume)]
+counterparties <- function(edges, accounts, wash_accounts) {
+  pairs <- rbind(edges[seller %chin% accounts, .(account = seller, partner = buyer, n_trades)],
+                 edges[buyer %chin% accounts, .(account = buyer, partner = seller, n_trades)])
+  pairs <- pairs[account != partner, .(n_trades = sum(n_trades)), by = .(account, partner)]
+  pairs[order(-n_trades), .(top_partner = partner[1], top_partner_share = n_trades[1] / sum(n_trades),
+                            wash_partner_share = sum(n_trades[partner %chin% wash_accounts]) / sum(n_trades)), by = account]
+}
+
+new_candidates <- function(features, scores, labels, edges, top_k = 20) {
+  ranked <- features[, score := scores][labels == FALSE][order(-score)][seq_len(min(top_k, .N))]
+  ranked <- counterparties(edges, ranked$account, features$account[labels])[ranked, on = "account"]
+  ranked[, .(account, score, trades, partners, trades_per_partner, reciprocity, isolation, coreness, betweenness, tokens,
+             usd_volume, top_partner, top_partner_share, wash_partner_share,
+             etherscan_url = paste0("https://etherscan.io/address/", account), verdict = "", notes = "")]
+}
+
+etherscan_trade_sample <- function(exchange, n = 20, seed = RANDOM_SEED) {
+  trades <- load_trades(exchange, c("trade_id", "tx_hash", "block", "timestamp", "token", "seller", "buyer",
+                                    "amount_token", "amount_eth", "usd"))
+  set.seed(seed)
+  trades[sort(sample(.N, n)), .(trade_id, tx_hash, block, time_utc = format(as.POSIXct(timestamp, tz = "UTC"), "%F %T"),
+                               token, seller, buyer, amount_token, amount_eth, usd,
+                               etherscan_url = paste0("https://etherscan.io/tx/", tx_hash), verdict = "", notes = "")]
+}
+
+write_checklist <- function(table, path, key) {
+  old <- if (file.exists(path)) fread(path, colClasses = list(character = c("verdict", "notes")))
+  if ("verdict" %in% names(old)) table[old, on = key, `:=`(verdict = i.verdict, notes = i.notes)]
+  fwrite(table, path)
 }
 
 logit_matrix <- function(features, chosen) {
@@ -150,7 +175,7 @@ detection_results <- function(exchange) {
   }))
 
   pool <- copy(populations$active_accounts)
-  candidates <- new_candidates(pool, headline, pool$wash)
+  candidates <- new_candidates(pool, headline, pool$wash, load_edges(exchange, "account"))
   list(evaluation = evaluation, coefficients = coefficients, candidates = candidates)
 }
 
