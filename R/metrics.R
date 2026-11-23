@@ -25,7 +25,11 @@ account_reciprocity <- function(g) {
   tabulate(edges[mutual, 1], nbins = vcount(g)) / pmax(partners(g), 1)
 }
 
-account_betweenness <- function(g) betweenness(g, directed = TRUE, weights = NA, normalized = TRUE)
+# normalised betweenness divides by (n - 1)(n - 2), which is 0/0 for a two-account graph
+account_betweenness <- function(g) {
+  if (vcount(g) < 3) return(numeric(vcount(g)))
+  betweenness(g, directed = TRUE, weights = NA, normalized = TRUE)
+}
 
 account_pagerank <- function(g) page_rank(g, directed = TRUE)$vector
 

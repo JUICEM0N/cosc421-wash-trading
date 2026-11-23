@@ -13,6 +13,8 @@ scores <- cv_logit(x, labels, folds = 5, repeats = 2)
 stopifnot(dim(scores) == c(n, 2), all(scores > 0 & scores < 1))
 stopifnot(evaluate_repeats(scores, labels)$auc > 0.95)
 
+stopifnot(identical(account_betweenness(make_graph(c(1, 2), directed = TRUE)), c(0, 0)))
+
 edges <- data.table(seller = c("a", "b", "a", "c", "a"), buyer = c("b", "a", "c", "a", "a"), n_trades = c(5, 4, 3, 1, 50))
 top <- counterparties(edges, "a", wash_accounts = "c")
 stopifnot(top$top_partner == "b", top$top_partner_share == 9 / 13, top$wash_partner_share == 4 / 13)
