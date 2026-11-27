@@ -7,15 +7,19 @@ LOGIT_FEATURES <- c("trades_per_partner", "trades", "usd_volume", "tokens", "bet
                     "coreness", "community_size", "isolation", "reciprocity", "in_largest_scc")
 LOGIT_VARIANTS <- list(
   logit_full = LOGIT_FEATURES,
-  logit_no_label_derived = setdiff(LOGIT_FEATURES, LABEL_DERIVED_FEATURES)
+  logit_no_label_derived = setdiff(LOGIT_FEATURES, LABEL_DERIVED_FEATURES),
+  # a candidate SCC must recur SCC_THRESHOLD times, so labelled accounts trade a lot with few partners by construction
+  logit_no_label_derived_or_tpp = setdiff(LOGIT_FEATURES, c(LABEL_DERIVED_FEATURES, "trades_per_partner"))
 )
 HEADLINE_LOGIT <- "logit_no_label_derived"
 CV_FOLDS <- 5
 CV_REPEATS <- 5
+# keeps coefficients finite when a few wash accounts are perfectly separated from everyone else
+RIDGE_PENALTY <- 10
 
 account_features <- function(exchange) {
   accounts <- read_fst(accounts_path(exchange), as.data.table = TRUE)
-  communities <- read_fst(isolation_path(exchange), columns = c("account", "isolation", "community_size"),
+  communities <- read_fst(isolation_path(exchange), columns = c("account", "community", "isolation", "community_size"),
                           as.data.table = TRUE)
   features <- communities[accounts, on = "account"]
   features[, `:=`(betweenness = fcoalesce(betweenness, 0), in_largest_scc = as.numeric(in_largest_scc))]
@@ -88,12 +92,26 @@ logit_matrix <- function(features, chosen) {
   x
 }
 
-fit_logit <- function(x, y) {
+fit_logit <- function(x, y, penalty = RIDGE_PENALTY) {
   centre <- colMeans(x)
   spread <- apply(x, 2, sd)
   spread[spread == 0] <- 1
-  fit <- suppressWarnings(glm.fit(cbind(1, scale(x, centre, spread)), y, family = binomial()))
-  list(coef = fcoalesce(fit$coefficients, 0), centre = centre, spread = spread)
+  z <- cbind(1, scale(x, centre, spread))
+  shrink <- c(0, rep(penalty, ncol(x)))
+  objective <- function(coef) {
+    eta <- drop(z %*% coef)
+    sum(plogis(ifelse(y, eta, -eta), log.p = TRUE)) - sum(shrink * coef^2) / 2
+  }
+  coef <- c(qlogis(mean(y)), numeric(ncol(x)))
+  for (i in 1:50) {
+    p <- plogis(drop(z %*% coef))
+    step <- drop(solve(crossprod(z, z * (p * (1 - p))) + diag(shrink), crossprod(z, y - p) - shrink * coef))
+    # halve Newton steps that overshoot, as glm.fit does; outliers among rare positives otherwise diverge
+    while (objective(coef + step) < objective(coef) && max(abs(step)) > 1e-8) step <- step / 2
+    coef <- coef + step
+    if (max(abs(step)) < 1e-8) break
+  }
+  list(coef = coef, centre = centre, spread = spread)
 }
 
 predict_logit <- function(model, x) {
@@ -109,9 +127,15 @@ stratified_folds <- function(labels, k) {
   folds
 }
 
-cv_logit <- function(x, y, folds = CV_FOLDS, repeats = CV_REPEATS) {
+# whole Louvain communities go to one fold, so members of a wash ring never sit on both sides of a split
+grouped_folds <- function(groups, labels, k) {
+  ids <- unique(groups)
+  stratified_folds(ids %in% groups[labels], k)[match(groups, ids)]
+}
+
+cv_logit <- function(x, y, groups, folds = CV_FOLDS, repeats = CV_REPEATS) {
   vapply(seq_len(repeats), function(r) {
-    fold <- stratified_folds(y, folds)
+    fold <- grouped_folds(groups, y, folds)
     scores <- numeric(length(y))
     for (f in seq_len(folds)) {
       test <- fold == f
@@ -128,6 +152,7 @@ evaluate_repeats <- function(scores, labels) {
         runs[, setNames(lapply(.SD, sd), paste0(metrics, "_sd")), .SDcols = metrics], repeats = ncol(scores))
 }
 
+# unpenalised fit on every account, for coefficients and p-values; scoring uses the ridge fit above
 logit_coefficients <- function(features, chosen) {
   x <- scale(logit_matrix(features, chosen))
   warning <- NA_character_
@@ -160,7 +185,7 @@ detection_results <- function(exchange) {
     })
     baseline <- cbind(population = population, score = "trade_count_baseline", evaluate(pool$trades, pool$wash))
     logits <- lapply(names(LOGIT_VARIANTS), function(variant) {
-      scores <- cv_logit(logit_matrix(pool, LOGIT_VARIANTS[[variant]]), pool$wash)
+      scores <- cv_logit(logit_matrix(pool, LOGIT_VARIANTS[[variant]]), pool$wash, pool$community)
       if (population == "active_accounts" && variant == HEADLINE_LOGIT) headline <<- rowMeans(scores)
       cbind(population = population, score = variant, evaluate_repeats(scores, pool$wash))
     })
