@@ -1,0 +1,7 @@
+train,test,population,score,accounts,wash_accounts,auc,average_precision,top_k,precision_at_k,recall_at_k
+IDEX,EtherDelta,active_accounts,logit_full,94850,90,0.999818137047981,0.89657686179037,90,0.8,0.8
+IDEX,EtherDelta,active_accounts,logit_no_label_derived,94850,90,0.999651986304582,0.832842912495458,90,0.755555555555556,0.755555555555556
+IDEX,EtherDelta,active_accounts,logit_no_label_derived_or_tpp,94850,90,0.999211223676188,0.778583018383466,90,0.7,0.7
+EtherDelta,IDEX,active_accounts,logit_full,86941,346,0.999438753322139,0.882803928794846,346,0.812138728323699,0.812138728323699
+EtherDelta,IDEX,active_accounts,logit_no_label_derived,86941,346,0.999200483814929,0.836151476010165,346,0.780346820809249,0.780346820809249
+EtherDelta,IDEX,active_accounts,logit_no_label_derived_or_tpp,86941,346,0.998894328024252,0.829412571013194,346,0.76878612716763,0.76878612716763

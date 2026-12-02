@@ -1,0 +1,63 @@
+population,model,feature,estimate,std_error,z,p,warning
+all_accounts,logit_full,(Intercept),-26.3240095273788,2.99391242769612,-8.79251152567468,1.46253181083285e-18,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,trades_per_partner,1.11275990111421,0.156257994612146,7.12129900218057,1.06914566070511e-12,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,trades,-0.916857694571643,0.693330837256131,-1.32239566640382,0.186036431169427,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,usd_volume,2.20766795861382,0.403603942057681,5.46988700694682,4.5032258111011e-08,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,tokens,-0.426492961428142,0.188263659998413,-2.2654024756118,0.0234879925634622,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,betweenness,1.68583374003224,0.345412970180754,4.88063241849328,1.05746181419681e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,pagerank,0.544814726964335,0.185204630620223,2.94169063235531,0.00326425856889623,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,coreness,3.90148821766427,0.876468170605935,4.451374674527,8.53223230451893e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,community_size,-0.53823989201981,0.221983637298194,-2.42468273144287,0.0153217703462499,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,isolation,-0.0771786642553542,0.385513864862824,-0.200196857466635,0.841326624805389,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,reciprocity,-0.379291133622999,0.0843211333201094,-4.49817404829097,6.85395776501752e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_full,in_largest_scc,-1.74306076235102,0.489314394988512,-3.56225114201259,0.000367688390448665,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,(Intercept),-25.1957171305969,2.51698403213078,-10.0102808794012,1.37361993135023e-23,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,trades_per_partner,0.861605194359163,0.127130761142353,6.77731484195546,1.22429900794168e-11,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,trades,0.268297562595691,0.589980916844333,0.454756340308006,0.6492845432755,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,usd_volume,1.65511134412678,0.362380441982484,4.56733077279811,4.93974188722649e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,tokens,-0.449564932794507,0.165749060280522,-2.71232266435563,0.00668135206624213,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,betweenness,1.04496523042623,0.229719716974932,4.54887044171426,5.3934633926718e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,pagerank,0.233804168499798,0.161171269214098,1.45065661913486,0.146875500816158,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,coreness,2.95802634560013,0.73983758494895,3.99821042587914,6.38232001301274e-05,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,community_size,-0.5329189790226,0.193951841108565,-2.74768713705737,0.0060017248163538,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived,isolation,-0.354043807752066,0.30615602145355,-1.15641628105551,0.247510925250137,glm.fit: fitted probabilities numerically 0 or 1 occurred
+all_accounts,logit_no_label_derived_or_tpp,(Intercept),-18.3494318146031,1.49113827774761,-12.3056540687294,8.4449524191385e-35,
+all_accounts,logit_no_label_derived_or_tpp,trades,3.60056680006061,0.380524851516356,9.46210683931073,3.017999810835e-21,
+all_accounts,logit_no_label_derived_or_tpp,usd_volume,0.389311600552609,0.277368789901688,1.40358834420628,0.160441467975167,
+all_accounts,logit_no_label_derived_or_tpp,tokens,-0.791727574335038,0.152947929306618,-5.17645173703427,2.26145517689501e-07,
+all_accounts,logit_no_label_derived_or_tpp,betweenness,0.429322609146316,0.159211575733234,2.69655398590907,0.00700610399961702,
+all_accounts,logit_no_label_derived_or_tpp,pagerank,-0.136487900042515,0.114491486670888,-1.19212269847501,0.233213137993474,
+all_accounts,logit_no_label_derived_or_tpp,coreness,-1.0392311153897,0.388178557613145,-2.67719866285194,0.00742406005094583,
+all_accounts,logit_no_label_derived_or_tpp,community_size,-1.02439149294479,0.157231239992719,-6.5151905753095,7.2597427995552e-11,
+all_accounts,logit_no_label_derived_or_tpp,isolation,-0.101395213321572,0.227121454279175,-0.446436086997482,0.655282270340941,
+active_accounts,logit_full,(Intercept),-20.3145151408705,2.25941566584254,-8.9910481935581,2.44883637843794e-19,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,trades_per_partner,1.48490311241242,0.208517991076973,7.12122299252481,1.06973553594742e-12,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,trades,-0.702567421306829,0.53128210442708,-1.32239993678021,0.186035009911073,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,usd_volume,1.69410543379762,0.309715580371313,5.46987475336756,4.50353715841312e-08,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,tokens,-0.519064926155397,0.229127506858186,-2.26539769612499,0.0234882855944403,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,betweenness,2.14897468925452,0.440307251787036,4.88062524642205,1.05750027519878e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,pagerank,0.711565997667118,0.241889803535767,2.94169488447206,0.00326421375121642,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,coreness,2.6679342707804,0.599356107690056,4.4513340842771,8.53384549504254e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,community_size,-0.446919980451672,0.184320205810214,-2.42469336710618,0.0153213215268071,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,isolation,-0.0733711277511676,0.366488946795904,-0.200200110788137,0.841324080531232,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,reciprocity,-0.407675042106919,0.0906310575836776,-4.49818255436909,6.85368360932337e-06,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_full,in_largest_scc,-1.67956889490409,0.471489309184387,-3.56226294464559,0.000367671855951305,glm.fit: fitted probabilities numerically 0 or 1 occurred
+active_accounts,logit_no_label_derived,(Intercept),-18.7913597849199,1.80300140477044,-10.4222657482136,1.96222021757826e-25,
+active_accounts,logit_no_label_derived,trades_per_partner,1.14975509339173,0.1696577982303,6.77690684062165,1.2277599626177e-11,
+active_accounts,logit_no_label_derived,trades,0.205590366744581,0.45210323127374,0.454742086592386,0.649294798915947,
+active_accounts,logit_no_label_derived,usd_volume,1.27008878908197,0.278092028886902,4.56715280249367,4.94393620998402e-06,
+active_accounts,logit_no_label_derived,tokens,-0.547146187608169,0.201734047899388,-2.71221538111925,0.00668351503008491,
+active_accounts,logit_no_label_derived,betweenness,1.33204375501179,0.29284272432668,4.5486660393373,5.39870384698124e-06,
+active_accounts,logit_no_label_derived,pagerank,0.305364743524124,0.210508529963249,1.45060508273672,0.146889859171587,
+active_accounts,logit_no_label_derived,coreness,2.02277394664747,0.505941295151948,3.99804081230407,6.38689405548021e-05,
+active_accounts,logit_no_label_derived,community_size,-0.442502200818273,0.161052350203414,-2.74756748510269,0.00600391518066442,
+active_accounts,logit_no_label_derived,isolation,-0.33657375286855,0.291065086645589,-1.15635219856641,0.247537125463071,
+active_accounts,logit_no_label_derived_or_tpp,(Intercept),-15.3428114338154,1.17865088994808,-13.0172653876258,9.76041350157123e-39,
+active_accounts,logit_no_label_derived_or_tpp,trades,2.75474845842539,0.292720492514237,9.41084935586257,4.9214372399685e-21,
+active_accounts,logit_no_label_derived_or_tpp,usd_volume,0.298380420375714,0.21288284635836,1.40161795785758,0.161029361542032,
+active_accounts,logit_no_label_derived_or_tpp,tokens,-0.962097189490095,0.186279007766006,-5.1648180921096,2.40672865706157e-07,
+active_accounts,logit_no_label_derived_or_tpp,betweenness,0.545580938465161,0.203204926940394,2.68488046367692,0.00725557507654237,
+active_accounts,logit_no_label_derived_or_tpp,pagerank,-0.177647487689202,0.149549468829875,-1.18788444438603,0.234878939048323,
+active_accounts,logit_no_label_derived_or_tpp,coreness,-0.709967768006669,0.265347240059462,-2.6756176843881,0.00745916802018554,
+active_accounts,logit_no_label_derived_or_tpp,community_size,-0.849899932278,0.130572923408519,-6.50900592628188,7.56497387270991e-11,
+active_accounts,logit_no_label_derived_or_tpp,isolation,-0.0966411578514999,0.215847792096961,-0.447728266815386,0.654349318849158,
