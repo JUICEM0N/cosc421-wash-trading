@@ -84,7 +84,7 @@ temporal_table <- function(exchange) {
   wash[metrics, on = "month"][order(month)]
 }
 
-sensitivity_setting <- function(exchange, threshold, margin, baseline) {
+sensitivity_setting <- function(exchange, threshold, margin, baseline, candidates) {
   labelled <- label_exchange(exchange, threshold = threshold, margin = margin)
   accounts <- wash_accounts(labelled$trades)
   summary <- validation_summary(labelled$trades, exchange, labelled$candidates)
@@ -93,12 +93,14 @@ sensitivity_setting <- function(exchange, threshold, margin, baseline) {
   cbind(threshold = threshold, margin = margin,
         summary[, .(candidate_sccs, wash_trades, wash_trade_share, wash_usd_share, wash_accounts)],
         account_jaccard = length(intersect(accounts, baseline)) / length(union(accounts, baseline)),
+        new_candidates_labelled = sum(candidates %chin% accounts),
         kyc_wash_level_change = kyc$level_change, kyc_wash_level_change_p = kyc$level_change_p)
 }
 
 # each setting relabels the whole exchange, so the grid costs about nine labelling runs per exchange
 label_sensitivity <- function(exchange, thresholds = SENSITIVITY_THRESHOLDS, margins = SENSITIVITY_MARGINS) {
   baseline <- wash_accounts(load_labels(exchange, c("seller", "buyer", "wash")))
+  candidates <- fread(table_path(exchange, "new_candidates"))$account
   grid <- CJ(threshold = thresholds, margin = margins)
-  rbindlist(Map(sensitivity_setting, exchange, grid$threshold, grid$margin, list(baseline)))
+  rbindlist(Map(sensitivity_setting, exchange, grid$threshold, grid$margin, list(baseline), list(candidates)))
 }
