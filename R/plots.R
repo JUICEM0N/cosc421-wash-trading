@@ -18,12 +18,24 @@ MATCHED_PANELS <- c(
   isolation = "Community isolation (mean)"
 )
 MONTHLY_PANELS <- c(
+  trades = "Trades",
+  density = "Density",
   reciprocity = "Reciprocity",
   largest_scc_share = "Largest SCC share of accounts",
   modularity = "Modularity (Louvain)",
   clustering = "Clustering coefficient",
   wash_usd_share = "Wash trade share of USD volume",
   self_trade_usd_share = "Self-trade share of USD volume"
+)
+SCORE_COLOURS <- c("Uses trades per partner or label-derived features" = "#eb6834", "Other features" = "#2a78d6",
+                   "Baseline" = "#898781")
+DETECTION_SCORES <- data.table(
+  score = c("logit_full", "logit_no_label_derived", "only_trades_per_partner", "logit_no_label_derived_or_tpp",
+            "logit_activity_only", "logit_structure_only", "trade_count_baseline"),
+  label = c("All features", "Without reciprocity and SCC membership", "Trades per partner alone",
+            "Without those and trades per partner", "Trades, volume and tokens", "Isolation, coreness and betweenness",
+            "Trade count"),
+  group = names(SCORE_COLOURS)[c(1, 1, 1, 2, 2, 2, 3)]
 )
 
 theme_report <- function() {
@@ -116,31 +128,35 @@ reciprocity_vs_null <- function(tokens, path, exchange) {
   save_figure(plot, path)
 }
 
-wash_neighbourhood <- function(graph, wash_members, max_nodes = 300) {
+wash_neighbourhood <- function(graph, wash_members, max_partners = 20) {
   wash <- intersect(V(graph)$name, wash_members)
-  neighbours <- unique(unlist(lapply(adjacent_vertices(graph, wash, mode = "all"), names)))
-  keep <- union(wash, neighbours)
-  if (length(keep) > max_nodes) {
-    ranked <- setdiff(names(sort(strength(graph, keep), decreasing = TRUE)), wash)
-    keep <- union(wash, head(ranked, max_nodes - length(wash)))
-  }
-  induced_subgraph(graph, keep)
+  edges <- as.data.table(as_data_frame(graph))[from %chin% wash | to %chin% wash]
+  edges[, partner := fifelse(from %chin% wash, to, from)]
+  partners <- edges[!partner %chin% wash, .(trades = sum(weight)), by = partner][order(-trades)]
+  kept <- edges[partner %chin% c(wash, head(partners$partner, max_partners))]
+  graph_from_data_frame(kept[, !"partner"], directed = TRUE)
 }
 
-token_network <- function(graph, wash_members, path, exchange, token) {
-  g <- wash_neighbourhood(graph, wash_members)
-  V(g)$group <- account_group(V(g)$name %chin% wash_members)
-  V(g)$trades <- strength(g, mode = "all")
+token_network <- function(graph, wash_members, path, exchange, token, max_partners = 20) {
+  g <- wash_neighbourhood(graph, wash_members, max_partners)
+  wash <- V(g)$name %chin% wash_members
+  V(g)$group <- account_group(wash)
+  pairs <- ends(g, E(g), names = FALSE)
+  E(g)$internal <- wash[pairs[, 1]] & wash[pairs[, 2]]
   set.seed(RANDOM_SEED)
-  plot <- ggraph(g, layout = "fr") +
-    geom_edge_link(aes(edge_width = log10(weight + 1)), colour = INK$axis, alpha = 0.6, show.legend = FALSE) +
-    scale_edge_width(range = c(0.15, 1.2)) +
-    geom_node_point(aes(fill = group, size = log10(trades + 1)), shape = 21, colour = INK$surface, stroke = 0.4) +
+  plot <- ggraph(g, layout = "stress") +
+    geom_edge_fan(aes(edge_width = log10(weight + 1), edge_colour = internal), alpha = 0.8,
+                  arrow = arrow(length = unit(1.3, "mm"), type = "closed"), end_cap = circle(2, "mm"),
+                  show.legend = FALSE) +
+    scale_edge_width(range = c(0.2, 2.4)) +
+    scale_edge_colour_manual(values = c("TRUE" = GROUP_COLOURS[["Wash-trading accounts"]], "FALSE" = INK$axis)) +
+    geom_node_point(aes(fill = group), shape = 21, size = 3.4, colour = INK$surface, stroke = 0.5) +
     scale_fill_manual(values = GROUP_COLOURS) +
-    scale_size(range = c(1.5, 5.5), guide = "none") +
     labs(title = paste(exchange, "wash-trading accounts and their trading partners"),
-         subtitle = paste0("Token ", substr(token, 1, 10), "..., node size shows trades, edges join accounts that traded"),
-         caption = "Only the wash-trading accounts and their direct partners in this token are shown") +
+         subtitle = paste0("Token ", substr(token, 1, 10), "..., edge width shows trades, orange edges join two ",
+                           "wash-trading accounts"),
+         caption = paste("Only trades that involve a wash-trading account are shown, and only the", max_partners,
+                         "partners that trade most with them")) +
     theme_report() +
     theme(axis.line = element_blank(), axis.text = element_blank(), axis.title = element_blank(),
           panel.grid.major = element_blank()) +
@@ -152,16 +168,21 @@ monthly_metrics_plot <- function(monthly, path, exchange) {
   data <- melt(monthly, id.vars = "month", measure.vars = names(MONTHLY_PANELS), variable.name = "metric")
   data[, `:=`(date = as.IDate(paste0(month, "-01")), metric = factor(MONTHLY_PANELS[as.character(metric)], levels = MONTHLY_PANELS))]
   kyc <- as.IDate(paste0(KYC_MONTH, "-01"))
+  boom <- as.Date(paste0(BOOM_MONTH, "-01"))
+  boom <- as.IDate(c(seq(boom, by = "-1 month", length.out = 2)[2], seq(boom, by = "2 months", length.out = 2)[2] - 1))
   plot <- ggplot(data, aes(date, value)) +
+    annotate("rect", xmin = boom[1], xmax = boom[2], ymin = -Inf, ymax = Inf, fill = INK$grid, alpha = 0.7) +
     geom_vline(xintercept = kyc, colour = INK$muted, linewidth = 0.3) +
     geom_line(colour = GROUP_COLOURS[["Other accounts"]], linewidth = 0.7) +
     facet_wrap(~metric, ncol = 2, scales = "free_y") +
     scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+    scale_y_continuous(labels = scales::label_number(big.mark = ",", drop0trailing = TRUE)) +
     labs(title = paste(exchange, "network structure by month"),
-         subtitle = "Vertical line marks July 2019, when IDEX introduced identity verification (KYC)",
+         subtitle = paste0("Shaded: late-2017 market peak, Nov 2017 to Jan 2018\nLine: IDEX identity checks (KYC), July 2019",
+                           if (exchange != KYC_CONTROL[["treated"]]) ", shown for comparison"),
          x = NULL, y = NULL) +
     theme_report()
-  save_figure(plot, path, width = 6.5, height = 6)
+  save_figure(plot, path, width = 6.5, height = 7.5)
 }
 
 kyc_comparison_plot <- function(series, path) {
@@ -240,11 +261,30 @@ matched_comparison_plot <- function(profile, isolation, path, exchange) {
   save_figure(plot, path, width = 6.5, height = 4.5)
 }
 
+detection_plot <- function(evaluation, path, exchange) {
+  data <- DETECTION_SCORES[evaluation[population == "active_accounts"], on = "score", nomatch = NULL]
+  data[, `:=`(label = factor(label, levels = rev(DETECTION_SCORES$label)),
+              group = factor(group, levels = names(SCORE_COLOURS)))]
+  plot <- ggplot(data, aes(average_precision, label, fill = group)) +
+    geom_col(width = 0.7) +
+    geom_text(aes(label = formatC(average_precision, format = "f", digits = 2)), hjust = -0.2, size = 2.6,
+              colour = INK$secondary) +
+    scale_fill_manual(values = SCORE_COLOURS) +
+    scale_x_continuous(limits = c(0, 1), expand = expansion(mult = c(0, 0.02))) +
+    labs(title = paste(exchange, "detection scores"),
+         subtitle = paste("Accounts with at least", ACTIVE_ACCOUNT_MIN_TRADES, "trades"),
+         x = "Average precision", y = NULL,
+         caption = "Logistic models are cross-validated. A random ranking scores below 0.01.") +
+    theme_report() +
+    guides(fill = guide_legend(nrow = 2))
+  save_figure(plot, path, height = 3.8)
+}
+
 make_figures <- function(exchange) {
   dir.create(FIGURES_DIR, recursive = TRUE, showWarnings = FALSE)
   accounts <- read_fst(accounts_path(exchange), as.data.table = TRUE)[self_trader == FALSE | wash == TRUE]
   tokens <- fread(table_path(exchange, "token_profiles"))
-  monthly <- fread(table_path(exchange, "monthly_metrics"), colClasses = list(character = "month"))
+  monthly <- fread(table_path(exchange, "monthly_metrics"), colClasses = list(character = "month", numeric = "trades"))
 
   labelled <- load_labels(exchange, c("token", "seller", "buyer", "wash"))
   members <- wash_members_by_token(labelled)
@@ -259,7 +299,8 @@ make_figures <- function(exchange) {
     monthly_metrics_plot(monthly, figure_path(exchange, "monthly_metrics"), exchange),
     label_sensitivity_plot(fread(table_path(exchange, "label_sensitivity")), figure_path(exchange, "label_sensitivity"), exchange),
     matched_comparison_plot(fread(table_path(exchange, "profile_comparison")), fread(table_path(exchange, "community_isolation")),
-                            figure_path(exchange, "matched_comparison"), exchange)
+                            figure_path(exchange, "matched_comparison"), exchange),
+    detection_plot(fread(table_path(exchange, "detection_evaluation")), figure_path(exchange, "detection_scores"), exchange)
   )
 }
 
