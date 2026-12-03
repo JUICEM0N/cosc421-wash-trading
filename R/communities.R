@@ -53,17 +53,34 @@ partition_summary <- function(g, membership, labels) {
   )
 }
 
-token_communities <- function(g, wash_members) {
-  labels <- V(g)$name %chin% wash_members
-  rbind(
-    cbind(method = "louvain", partition_summary(g, louvain(g), labels)),
-    cbind(method = "infomap", partition_summary(g, infomap(g), labels))
-  )
+LABEL_SETS <- c(multi_account = FALSE, with_self_trades = TRUE)
+
+token_communities <- function(g, member_sets) {
+  partitions <- list(louvain = louvain(g), infomap = infomap(g))
+  rbindlist(lapply(names(member_sets), function(set) {
+    labels <- V(g)$name %chin% member_sets[[set]]
+    rbindlist(lapply(names(partitions), function(method) {
+      cbind(labels = set, method = method, wash_accounts = sum(labels), partition_summary(g, partitions[[method]], labels))
+    }))
+  }))
 }
 
-wash_members_by_token <- function(labelled) {
-  members <- labelled[wash == TRUE, .(account = c(seller, buyer)), by = token]
+wash_members_by_token <- function(labelled, include_self_trades = FALSE) {
+  chosen <- if (include_self_trades) labelled[wash | self_trade] else labelled[wash == TRUE]
+  members <- chosen[, .(account = c(seller, buyer)), by = token]
   split(members$account, members$token)
+}
+
+isolation_comparison <- function(accounts, population) {
+  wash <- accounts[wash == TRUE]
+  organic <- accounts[wash == FALSE]
+  data.table(
+    population = population, n_wash = nrow(wash), n_organic = nrow(organic),
+    wash_isolation = mean(wash$isolation), organic_isolation = mean(organic$isolation),
+    median_wash_community_size = median(wash$community_size),
+    median_organic_community_size = median(organic$community_size),
+    wilcoxon_p = suppressWarnings(wilcox.test(wash$isolation, organic$isolation)$p.value)
+  )
 }
 
 account_communities <- function(g) {
@@ -76,19 +93,34 @@ account_communities <- function(g) {
   )
 }
 
+# token graphs are the ones with multi-account wash trades; tokens with only self-trades are not partitioned
 community_table <- function(exchange) {
-  labelled <- load_labels(exchange, c("token", "seller", "buyer", "wash"))
-  members <- wash_members_by_token(labelled)
+  labelled <- load_labels(exchange, c("token", "seller", "buyer", "wash", "self_trade"))
+  member_sets <- lapply(LABEL_SETS, wash_members_by_token, labelled = labelled)
   edges <- load_edges(exchange, "token")
-  tokens <- rbindlist(lapply(names(members), function(token) {
+  tokens <- rbindlist(lapply(names(member_sets$multi_account), function(token) {
     g <- token_graph(edges, token)
-    cbind(token = token, nodes = vcount(g), wash_accounts = sum(V(g)$name %chin% members[[token]]),
-          token_communities(g, members[[token]]))
+    cbind(token = token, nodes = vcount(g), token_communities(g, lapply(member_sets, `[[`, token)))
   }))
 
   g <- account_graph(load_edges(exchange, "account"))
   accounts <- account_communities(g)
-  wash <- accounts$account %chin% wash_accounts(labelled)
-  overall <- cbind(scope = "account graph", method = "louvain", partition_summary(g, accounts$community, wash))
-  list(tokens = tokens, accounts = accounts, overall = overall)
+  overall <- rbindlist(lapply(names(LABEL_SETS), function(set) {
+    wash <- accounts$account %chin% wash_accounts(labelled, include_self_trades = LABEL_SETS[[set]])
+    cbind(scope = "account graph", labels = set, method = "louvain", partition_summary(g, accounts$community, wash))
+  }))
+
+  scored <- copy(accounts)[, `:=`(
+    trades = strength(g, mode = "all", loops = FALSE),
+    wash = account %chin% wash_accounts(labelled),
+    self_trader = account %chin% labelled[self_trade == TRUE, seller]
+  )]
+  multi <- scored[self_trader == FALSE | wash == TRUE]
+  isolation <- rbind(
+    isolation_comparison(multi, "all accounts"),
+    isolation_comparison(multi[trades >= ACTIVE_ACCOUNT_MIN_TRADES], paste0("accounts with >= ", ACTIVE_ACCOUNT_MIN_TRADES, " trades")),
+    isolation_comparison(activity_matched(multi, "trades"), "accounts matched on trades"),
+    isolation_comparison(copy(scored)[, wash := wash | self_trader], "all accounts with self-trades")
+  )
+  list(tokens = tokens, accounts = accounts, overall = overall, isolation = isolation)
 }
