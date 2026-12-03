@@ -9,7 +9,10 @@ LOGIT_VARIANTS <- list(
   logit_full = LOGIT_FEATURES,
   logit_no_label_derived = setdiff(LOGIT_FEATURES, LABEL_DERIVED_FEATURES),
   # a candidate SCC must recur SCC_THRESHOLD times, so labelled accounts trade a lot with few partners by construction
-  logit_no_label_derived_or_tpp = setdiff(LOGIT_FEATURES, c(LABEL_DERIVED_FEATURES, "trades_per_partner"))
+  logit_no_label_derived_or_tpp = setdiff(LOGIT_FEATURES, c(LABEL_DERIVED_FEATURES, "trades_per_partner")),
+  # neither set holds both trade and partner counts, so neither can rebuild trades per partner
+  logit_activity_only = c("trades", "usd_volume", "tokens"),
+  logit_structure_only = c("isolation", "coreness", "betweenness")
 )
 HEADLINE_LOGIT <- "logit_no_label_derived"
 CV_FOLDS <- 5
