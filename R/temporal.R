@@ -20,8 +20,20 @@ monthly_wash_share <- function(labelled) {
 
 month_number <- function(month) 12 * as.integer(substr(month, 1, 4)) + as.integer(substr(month, 6, 7))
 
+month_start <- function(month) as.IDate(paste0(month, "-01"))
+
+month_end <- function(month) as.IDate(format(month_start(month) + 31, "%Y-%m-01")) - 1
+
+complete_months <- function(months, timestamps) {
+  covered <- as.IDate(as.POSIXct(range(timestamps), tz = "UTC"))
+  months <- unique(months)
+  months[month_start(months) >= covered[1] & month_end(months) <= covered[2]]
+}
+
 segment_fit <- function(formula, data, level_term, slope_term) {
-  coefficients <- tryCatch(summary(lm(formula, data = data))$coefficients, error = function(e) NULL)
+  fit <- tryCatch(summary(lm(formula, data = data)), error = function(e) NULL)
+  # with a single month on one side the segments cannot be told apart
+  coefficients <- if (!is.null(fit) && !any(fit$aliased)) fit$coefficients
   pick <- function(term, column) if (!is.null(coefficients) && term %in% rownames(coefficients)) coefficients[term, column] else NA_real_
   list(level_change = pick(level_term, 1), level_change_p = pick(level_term, 4),
        slope_change = pick(slope_term, 1), slope_change_p = pick(slope_term, 4))
@@ -64,8 +76,11 @@ before_after <- function(monthly, event_month = KYC_MONTH, window = KYC_WINDOW_M
 }
 
 temporal_table <- function(exchange) {
-  metrics <- monthly_metrics(monthly_snapshots(load_edges(exchange, "monthly")))
-  wash <- monthly_wash_share(load_labels(exchange, c("month", "usd", "wash", "self_trade")))
+  labelled <- load_labels(exchange, c("timestamp", "month", "usd", "wash", "self_trade"))
+  months <- complete_months(labelled$month, labelled$timestamp)
+  snapshots <- monthly_snapshots(load_edges(exchange, "monthly"))
+  metrics <- monthly_metrics(snapshots[names(snapshots) %chin% months])
+  wash <- monthly_wash_share(labelled[month %chin% months])
   wash[metrics, on = "month"][order(month)]
 }
 
@@ -73,7 +88,8 @@ sensitivity_setting <- function(exchange, threshold, margin, baseline) {
   labelled <- label_exchange(exchange, threshold = threshold, margin = margin)
   accounts <- wash_accounts(labelled$trades)
   summary <- validation_summary(labelled$trades, exchange, labelled$candidates)
-  kyc <- before_after(monthly_wash_share(labelled$trades))[metric == "wash_trade_share"]
+  monthly <- monthly_wash_share(labelled$trades[month %chin% complete_months(month, timestamp)])
+  kyc <- before_after(monthly)[metric == "wash_trade_share"]
   cbind(threshold = threshold, margin = margin,
         summary[, .(candidate_sccs, wash_trades, wash_trade_share, wash_usd_share, wash_accounts)],
         account_jaccard = length(intersect(accounts, baseline)) / length(union(accounts, baseline)),
