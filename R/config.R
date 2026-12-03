@@ -27,6 +27,8 @@ REWIRE_SWAPS_PER_EDGE <- 10
 
 KYC_MONTH <- "2019-07"
 KYC_WINDOW_MONTHS <- 3
+KYC_CONTROL <- c(treated = "IDEX", control = "EtherDelta")
+BOOM_MONTH <- "2017-12"
 
 RANDOM_SEED <- 421
 

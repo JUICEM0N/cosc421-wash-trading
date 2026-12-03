@@ -18,12 +18,34 @@ monthly_wash_share <- function(labelled) {
   ), by = month]
 }
 
+month_number <- function(month) 12 * as.integer(substr(month, 1, 4)) + as.integer(substr(month, 6, 7))
+
+segment_fit <- function(formula, data, level_term, slope_term) {
+  coefficients <- tryCatch(summary(lm(formula, data = data))$coefficients, error = function(e) NULL)
+  pick <- function(term, column) if (!is.null(coefficients) && term %in% rownames(coefficients)) coefficients[term, column] else NA_real_
+  list(level_change = pick(level_term, 1), level_change_p = pick(level_term, 4),
+       slope_change = pick(slope_term, 1), slope_change_p = pick(slope_term, 4))
+}
+
 interrupted_series <- function(y, index) {
   data <- data.frame(y = y, t = index, post = as.numeric(index > 0), t_post = pmax(index, 0))
-  coefficients <- tryCatch(summary(lm(y ~ t + post + t_post, data = data))$coefficients, error = function(e) NULL)
-  pick <- function(term, column) if (!is.null(coefficients) && term %in% rownames(coefficients)) coefficients[term, column] else NA_real_
-  list(level_change = pick("post", 1), level_change_p = pick("post", 4),
-       slope_change = pick("t_post", 1), slope_change_p = pick("t_post", 4))
+  segment_fit(y ~ t + post + t_post, data, "post", "t_post")
+}
+
+# difference in differences on the segmented trend: the treated:post and treated:t_post terms are the
+# level and slope changes on the treated exchange beyond whatever the control exchange did in the same months
+controlled_series <- function(treated, control, event_month = KYC_MONTH, its_window = ITS_WINDOW_MONTHS) {
+  months <- intersect(treated$month, control$month)
+  stacked <- rbind(treated[month %chin% months][, group := 1], control[month %chin% months][, group := 0], fill = TRUE)
+  stacked[, t := month_number(month) - month_number(event_month)]
+  stacked <- stacked[t != 0 & abs(t) <= its_window]
+  stacked[, `:=`(post = as.numeric(t > 0), t_post = pmax(t, 0))]
+  rbindlist(lapply(intersect(TEMPORAL_METRICS, intersect(names(treated), names(control))), function(metric) {
+    data <- data.frame(y = stacked[[metric]], t = stacked$t, post = stacked$post, t_post = stacked$t_post,
+                       treated = stacked$group)
+    c(list(metric = metric, months = uniqueN(stacked$month)),
+      segment_fit(y ~ (t + post + t_post) * treated, data, "post:treated", "t_post:treated"))
+  }))
 }
 
 before_after <- function(monthly, event_month = KYC_MONTH, window = KYC_WINDOW_MONTHS,
