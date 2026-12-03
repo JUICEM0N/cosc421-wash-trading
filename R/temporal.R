@@ -68,3 +68,21 @@ temporal_table <- function(exchange) {
   wash <- monthly_wash_share(load_labels(exchange, c("month", "usd", "wash", "self_trade")))
   wash[metrics, on = "month"][order(month)]
 }
+
+sensitivity_setting <- function(exchange, threshold, margin, baseline) {
+  labelled <- label_exchange(exchange, threshold = threshold, margin = margin)
+  accounts <- wash_accounts(labelled$trades)
+  summary <- validation_summary(labelled$trades, exchange, labelled$candidates)
+  kyc <- before_after(monthly_wash_share(labelled$trades))[metric == "wash_trade_share"]
+  cbind(threshold = threshold, margin = margin,
+        summary[, .(candidate_sccs, wash_trades, wash_trade_share, wash_usd_share, wash_accounts)],
+        account_jaccard = length(intersect(accounts, baseline)) / length(union(accounts, baseline)),
+        kyc_wash_level_change = kyc$level_change, kyc_wash_level_change_p = kyc$level_change_p)
+}
+
+# each setting relabels the whole exchange, so the grid costs about nine labelling runs per exchange
+label_sensitivity <- function(exchange, thresholds = SENSITIVITY_THRESHOLDS, margins = SENSITIVITY_MARGINS) {
+  baseline <- wash_accounts(load_labels(exchange, c("seller", "buyer", "wash")))
+  grid <- CJ(threshold = thresholds, margin = margins)
+  rbindlist(Map(sensitivity_setting, exchange, grid$threshold, grid$margin, list(baseline)))
+}
