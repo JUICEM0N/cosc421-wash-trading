@@ -3,6 +3,20 @@ INK <- list(primary = "#0b0b0b", secondary = "#52514e", muted = "#898781", grid 
 GROUP_COLOURS <- c("Other accounts" = "#2a78d6", "Wash-trading accounts" = "#eb6834")
 TOKEN_COLOURS <- c("Tokens without wash trades" = "#2a78d6", "Tokens with wash trades" = "#eb6834")
 DENSITY_RAMP <- c("#cde2fb", "#104281")
+KYC_PANELS <- c(
+  reciprocity = "Reciprocity",
+  clustering = "Clustering coefficient",
+  modularity = "Modularity (Louvain)",
+  wash_trade_share = "Wash trade share of trades"
+)
+MATCHED_PANELS <- c(
+  trades_per_partner = "Trades per partner",
+  reciprocity = "Reciprocity",
+  coreness = "Coreness",
+  pagerank = "PageRank",
+  betweenness = "Betweenness (max over tokens)",
+  isolation = "Community isolation (mean)"
+)
 MONTHLY_PANELS <- c(
   reciprocity = "Reciprocity",
   largest_scc_share = "Largest SCC share of accounts",
@@ -37,7 +51,7 @@ save_figure <- function(plot, path, width = 6.5, height = 4) {
   path
 }
 
-label_share <- function(x) paste0(formatC(x * 100, format = "fg", digits = 2), "%")
+label_share <- function(x) paste0(trimws(formatC(x * 100, format = "fg", digits = 2)), "%")
 
 account_group <- function(wash)factor(ifelse(wash, "Wash-trading accounts", "Other accounts"), levels = names(GROUP_COLOURS))
 
@@ -150,6 +164,82 @@ monthly_metrics_plot <- function(monthly, path, exchange) {
   save_figure(plot, path, width = 6.5, height = 6)
 }
 
+kyc_comparison_plot <- function(series, path) {
+  data <- rbindlist(lapply(names(series), function(role) {
+    melt(series[[role]][, c("month", names(KYC_PANELS)), with = FALSE], id.vars = "month",
+         variable.name = "metric")[, exchange := paste0(KYC_CONTROL[[role]], if (role == "control") " (control)")]
+  }))
+  data <- data[month %chin% intersect(series$treated$month, series$control$month)]
+  data[, `:=`(date = as.IDate(paste0(month, "-01")), metric = factor(KYC_PANELS[as.character(metric)], levels = KYC_PANELS))]
+  colours <- setNames(c(GROUP_COLOURS[["Other accounts"]], INK$muted), unique(data$exchange))
+  kyc <- as.IDate(paste0(KYC_MONTH, "-01"))
+  window <- as.IDate(c(seq(as.Date(kyc), by = paste(-ITS_WINDOW_MONTHS, "months"), length.out = 2)[2],
+                       seq(as.Date(kyc), by = paste(ITS_WINDOW_MONTHS, "months"), length.out = 2)[2]))
+  plot <- ggplot(data, aes(date, value, colour = exchange, linetype = exchange)) +
+    annotate("rect", xmin = window[1], xmax = window[2], ymin = -Inf, ymax = Inf, fill = INK$grid, alpha = 0.5) +
+    geom_vline(xintercept = kyc, colour = INK$muted, linewidth = 0.3) +
+    geom_line(linewidth = 0.7) +
+    facet_wrap(~metric, ncol = 2, scales = "free_y") +
+    scale_colour_manual(values = colours) +
+    scale_linetype_manual(values = setNames(c("solid", "22"), names(colours))) +
+    scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+    labs(title = paste(KYC_CONTROL[["treated"]], "KYC rollout against", KYC_CONTROL[["control"]]),
+         subtitle = paste0("Vertical line marks July 2019; the shaded ", ITS_WINDOW_MONTHS,
+                           " months either side are the ones the controlled time series uses"),
+         x = NULL, y = NULL) +
+    theme_report()
+  save_figure(plot, path, width = 6.5, height = 5)
+}
+
+label_sensitivity_plot <- function(sensitivity, path, exchange) {
+  data <- copy(sensitivity)[, `:=`(
+    threshold = factor(threshold),
+    margin = factor(label_share(margin), levels = label_share(sort(unique(margin)))),
+    label = paste0(scales::label_comma()(wash_accounts), " accounts\n", label_share(account_jaccard), " overlap"),
+    ink = ifelse(account_jaccard > 0.4, INK$surface, INK$primary)
+  )]
+  plot <- ggplot(data, aes(margin, threshold, fill = account_jaccard)) +
+    geom_tile(colour = INK$surface, linewidth = 1.5) +
+    geom_text(aes(label = label, colour = ink), size = 2.6, lineheight = 0.95) +
+    scale_colour_identity() +
+    scale_fill_gradient(low = DENSITY_RAMP[1], high = DENSITY_RAMP[2], limits = c(0, 1), labels = scales::label_percent(),
+                        name = "Overlap with the baseline wash accounts") +
+    labs(title = paste(exchange, "wash-trading accounts under other labelling settings"),
+         subtitle = paste0("Baseline is an SCC threshold of ", SCC_THRESHOLD, " and a position margin of ",
+                           label_share(POSITION_MARGIN), ";\noverlap is the Jaccard index of the two account sets"),
+         x = "Position margin", y = "SCC threshold") +
+    theme_report() +
+    theme(panel.grid.major = element_blank(), axis.line = element_blank(),
+          legend.title = element_text(colour = INK$secondary, size = 8)) +
+    guides(fill = guide_colourbar(barwidth = 8, barheight = 0.5, title.position = "top"))
+  save_figure(plot, path, width = 6.5, height = 4)
+}
+
+matched_comparison_plot <- function(profile, isolation, path, exchange) {
+  matched <- "accounts matched on trades"
+  medians <- profile[level == "account" & population == matched & metric %chin% names(MATCHED_PANELS),
+                     .(metric, wash = median_wash, organic = median_organic)]
+  means <- isolation[population == matched, .(metric = "isolation", wash = wash_isolation, organic = organic_isolation)]
+  data <- melt(rbind(medians, means), id.vars = "metric", variable.name = "group")
+  data[, `:=`(metric = factor(MATCHED_PANELS[metric], levels = MATCHED_PANELS),
+              group = account_group(group == "wash"))]
+  counts <- profile[level == "account" & population == matched][1]
+  plot <- ggplot(data, aes(value, 0)) +
+    geom_line(aes(group = metric), colour = INK$axis, linewidth = 0.6) +
+    geom_point(aes(fill = group), shape = 21, colour = INK$surface, size = 3, stroke = 0.5) +
+    facet_wrap(~metric, ncol = 2, scales = "free_x") +
+    scale_fill_manual(values = GROUP_COLOURS) +
+    scale_x_continuous(labels = scales::label_number(drop0trailing = TRUE, scale_cut = scales::cut_short_scale()),
+                       expand = expansion(mult = 0.15)) +
+    labs(title = paste(exchange, "wash traders against organic accounts with as many trades"),
+         subtitle = paste0("Medians unless noted; each of the ", counts$n_wash, " wash-trading accounts is compared\nwith its ",
+                           MATCHED_CONTROLS, " nearest organic accounts by trade count"),
+         x = NULL, y = NULL) +
+    theme_report() +
+    theme(axis.text.y = element_blank(), panel.grid.major.y = element_blank())
+  save_figure(plot, path, width = 6.5, height = 4.5)
+}
+
 make_figures <- function(exchange) {
   dir.create(FIGURES_DIR, recursive = TRUE, showWarnings = FALSE)
   accounts <- read_fst(accounts_path(exchange), as.data.table = TRUE)[self_trader == FALSE | wash == TRUE]
@@ -166,6 +256,16 @@ make_figures <- function(exchange) {
     reciprocity_vs_null(tokens, figure_path(exchange, "reciprocity_vs_null"), exchange),
     token_network(token_graph(load_edges(exchange, "token"), busiest), members[[busiest]],
                   figure_path(exchange, "token_network"), exchange, busiest),
-    monthly_metrics_plot(monthly, figure_path(exchange, "monthly_metrics"), exchange)
+    monthly_metrics_plot(monthly, figure_path(exchange, "monthly_metrics"), exchange),
+    label_sensitivity_plot(fread(table_path(exchange, "label_sensitivity")), figure_path(exchange, "label_sensitivity"), exchange),
+    matched_comparison_plot(fread(table_path(exchange, "profile_comparison")), fread(table_path(exchange, "community_isolation")),
+                            figure_path(exchange, "matched_comparison"), exchange)
   )
+}
+
+make_shared_figures <- function() {
+  paths <- vapply(KYC_CONTROL, table_path, "", name = "monthly_metrics")
+  if (!all(file.exists(paths))) return(character())
+  series <- lapply(paths, fread, colClasses = list(character = "month"))
+  kyc_comparison_plot(series, file.path(FIGURES_DIR, "kyc_comparison.png"))
 }
