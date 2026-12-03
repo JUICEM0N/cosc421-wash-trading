@@ -1,4 +1,5 @@
 ACTIVE_ACCOUNT_MIN_TRADES <- 10
+MATCHED_CONTROLS <- 5
 
 token_wash_summary <- function(labelled) {
   labelled[, .(
@@ -47,6 +48,16 @@ account_profiles <- function(exchange) {
   )][]
 }
 
+# each wash row takes its nearest organic rows by activity, with replacement so heavy wash traders that share
+# the same few neighbours still get their full set of controls; organic rows are shuffled so ties break at random
+activity_matched <- function(data, activity, controls = MATCHED_CONTROLS, seed = RANDOM_SEED) {
+  set.seed(seed)
+  organic <- sample(which(!data$wash))
+  values <- data[[activity]][organic]
+  picked <- unlist(lapply(data[[activity]][data$wash], function(x) organic[head(order(abs(values - x)), controls)]))
+  data[c(which(data$wash), picked)]
+}
+
 group_comparison <- function(data, metrics, level, population) {
   rbindlist(lapply(metrics, function(metric) {
     x <- data[[metric]]
@@ -70,11 +81,20 @@ compare_wash_vs_organic <- function(tokens, accounts) {
                        "pagerank", "coreness", "betweenness", "tokens")
   tokens <- copy(tokens)[, wash := has_wash]
   eligible <- tokens[all_trades >= NULL_MODEL_MIN_TRADES]
+  eligible_label <- paste0("tokens with >= ", NULL_MODEL_MIN_TRADES, " trades")
+  active_label <- paste0("accounts with >= ", ACTIVE_ACCOUNT_MIN_TRADES, " trades")
+  with_self <- copy(accounts)[, wash := wash | self_trader]
   accounts <- accounts[self_trader == FALSE | wash == TRUE]
   rbind(
-    group_comparison(eligible, token_metrics, "token", paste0("tokens with >= ", NULL_MODEL_MIN_TRADES, " trades")),
+    group_comparison(eligible, token_metrics, "token", eligible_label),
     group_comparison(accounts, account_metrics, "account", "all accounts"),
-    group_comparison(accounts[active == TRUE], account_metrics, "account",
-                     paste0("accounts with >= ", ACTIVE_ACCOUNT_MIN_TRADES, " trades"))
+    group_comparison(accounts[active == TRUE], account_metrics, "account", active_label),
+    group_comparison(activity_matched(eligible, "all_trades"), token_metrics, "token",
+                     paste(eligible_label, "matched on trades")),
+    group_comparison(activity_matched(accounts, "trades"), account_metrics, "account", "accounts matched on trades"),
+    group_comparison(copy(eligible)[, wash := wash | self_trades > 0], token_metrics, "token",
+                     paste(eligible_label, "with self-trades")),
+    group_comparison(with_self, account_metrics, "account", "all accounts with self-trades"),
+    group_comparison(with_self[active == TRUE], account_metrics, "account", paste(active_label, "with self-trades"))
   )
 }
