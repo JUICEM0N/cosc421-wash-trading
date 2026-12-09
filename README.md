@@ -63,13 +63,13 @@ Method parameters (SCC threshold, position margin, time windows, null model sett
 | --- | --- |
 | R | Project code, one file per stage |
 | scripts | Pipeline steps |
-| tests | Checks for the labelling and detection |
+| tests | Checks for the labelling, profiling, detection and temporal steps |
 | data/raw | Downloaded files |
 | data/processed | Cleaned trades, edge lists and labels for each exchange |
 | outputs/figures | Figures for the reports |
 | outputs/tables | Tables for the reports |
 | notebooks | Exploration |
-| reports | Proposal, progress report and final report |
+| reports | Proposal, progress report, final report and presentation |
 
 ## Notes
 
