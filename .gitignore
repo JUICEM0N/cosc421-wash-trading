@@ -11,3 +11,10 @@ data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+!data/raw/EtherDollarPrice.csv
+!data/raw/token_decimals.json
+!data/processed/*/
+data/processed/*/*
+!data/processed/*/account_profiles.fst
+!data/processed/*/account_communities.fst
+!data/processed/*/candidate_sccs.fst

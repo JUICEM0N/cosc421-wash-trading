@@ -14,11 +14,17 @@ Rscript install.R
 
 ## Data
 
+The raw data is Victor and Weintraud's public release on [Zenodo record 4540223](https://zenodo.org/records/4540223), licensed CC BY 4.0. It is available in three places:
+
+- **This repository** holds the two small raw files (`data/raw/EtherDollarPrice.csv` and `data/raw/token_decimals.json`) and, for each exchange, the account-level processed data in `data/processed/<exchange>`: `account_profiles.fst` (every account's network measures and labels), `account_communities.fst` (Louvain communities and isolation) and `candidate_sccs.fst` (the candidate wash-trading groups). Every result table is in `outputs/tables`.
+- **The [data release](https://github.com/JUICEM0N/cosc421-wash-trading/releases/tag/data-v1)** holds the two trade files, zipped. Unzip them into `data/raw`.
+- **Zenodo**, through the download step:
+
 ```
 Rscript scripts/01_download.R
 ```
 
-This downloads four files from [Zenodo record 4540223](https://zenodo.org/records/4540223) into `data/raw` (about 3.2 GB) and checks each one against its published checksum. Data files are not tracked by git.
+This downloads the four raw files into `data/raw` (about 3.2 GB) and checks each one against its published checksum. Files already in `data/raw` that pass the check, such as the unzipped release files, are not downloaded again. The cleaned trades, edge lists and labels (about 4.7 GB) are too large for GitHub; steps 02 to 04 rebuild them from the raw files.
 
 | File | Contents |
 | --- | --- |
@@ -64,8 +70,8 @@ Method parameters (SCC threshold, position margin, time windows, null model sett
 | R | Project code, one file per stage |
 | scripts | Pipeline steps |
 | tests | Checks for the labelling, profiling, detection and temporal steps |
-| data/raw | Downloaded files |
-| data/processed | Cleaned trades, edge lists and labels for each exchange |
+| data/raw | Raw data; the two trade files come from the data release or Zenodo |
+| data/processed | Cleaned trades, edge lists and labels for each exchange; only the account-level files are tracked |
 | outputs/figures | Figures for the reports |
 | outputs/tables | Tables for the reports |
 | notebooks | Exploration |
